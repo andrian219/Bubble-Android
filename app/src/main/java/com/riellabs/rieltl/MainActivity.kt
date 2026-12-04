@@ -519,6 +519,15 @@ fun EditorScreen(
 
     fun idGabungan(): Set<String> = daftarKerja.map { it.id }.toSet()
 
+    fun cariTargetSimpan(sidik: String): String? {
+        val aktif = idKerjaAktif
+        if (aktif != null && idGabungan().contains(aktif)) return aktif
+        if (sidik.isNotEmpty()) {
+            daftarKerja.firstOrNull { it.sidik.isNotEmpty() && it.sidik == sidik }?.let { return it.id }
+        }
+        return null
+    }
+
     fun jalankanMassal(target: List<Int>, perBatch: Int) {
         scope.launch {
             isBusy = true
@@ -844,7 +853,7 @@ fun EditorScreen(
                                     unduhMenuOpen = false
                                     eksporMenunggu = "pdf"
                                 }
-                            
+                            )
                         }
                     }
 
