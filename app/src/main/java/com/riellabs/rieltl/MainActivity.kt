@@ -518,7 +518,6 @@ fun EditorScreen(
     }
 
     fun idGabungan(): Set<String> = daftarKerja.map { it.id }.toSet()
-    }
 
     fun jalankanMassal(target: List<Int>, perBatch: Int) {
         scope.launch {
