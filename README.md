@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/src/main/res/drawable/logo_bubble.png" alt="Logo Bubble" width="140">
+</p>
+
 # Bubble
 
 <p align="center">
