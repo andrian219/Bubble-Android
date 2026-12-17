@@ -12,7 +12,6 @@
 
 <p align="center">
   <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/badge/Unduh_APK-Terbaru-1DB954?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Unduh APK terbaru" height="40"></a>
-  <a href="https://trakteer.id/riel283"><img src="https://img.shields.io/badge/Dukung_di-Trakteer-BF1E2E?style=for-the-badge" alt="Dukung di Trakteer" height="40"></a>
 </p>
 
 Bubble adalah aplikasi penerjemah komik dan manga berbasis kecerdasan buatan yang dapat digunakan secara gratis dengan kunci API milik pengguna sendiri (Gemini, Groq, OpenAI, atau OpenRouter).
@@ -26,3 +25,7 @@ Situs web: bubble.riellabs.web.id
 ## Lisensi
 
 Proyek ini dilisensikan di bawah Lisensi GPL-3.0. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
+
+## Dukung
+
+<p align="center"><a href="https://trakteer.id/riel283"><img src="https://img.shields.io/badge/Dukung_di-Trakteer-BF1E2E?style=for-the-badge" alt="Dukung di Trakteer" height="40"></a></p>
