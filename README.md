@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/Lisensi-GPL--3.0-blue.svg" alt="Lisensi GPL-3.0"></a>
+  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/github/v/release/andrian219/Bubble-Android?label=Versi&amp;color=informational" alt="Versi terbaru"></a>
   <a href="https://github.com/andrian219/Bubble-Android/releases"><img src="https://img.shields.io/github/downloads/andrian219/Bubble-Android/total?label=Unduhan" alt="Unduhan"></a>
 </p>
 
