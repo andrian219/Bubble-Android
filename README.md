@@ -1,5 +1,14 @@
 # Bubble
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisensi-MIT-blue.svg" alt="Lisensi MIT"></a>
+  <a href="https://github.com/andrian219/Bubble-Android/releases"><img src="https://img.shields.io/github/downloads/andrian219/Bubble-Android/total?label=Unduhan" alt="Unduhan"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/badge/Unduh_APK-Terbaru-1DB954?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Unduh APK terbaru" height="40"></a>
+</p>
+
 Bubble adalah aplikasi penerjemah komik dan manga berbasis kecerdasan buatan yang dapat digunakan secara gratis dengan kunci API milik pengguna sendiri (Gemini, Groq, OpenAI, atau OpenRouter).
 
 Pengguna dapat mendaftarkan akun secara gratis di dalam aplikasi, menambahkan kunci API, mengunggah halaman komik (PDF/JPG/PNG), dan menerjemahkan dialognya ke dalam Bahasa Indonesia. Aplikasi ini dilengkapi penghapus teks berbasis kecerdasan buatan (LaMa, berjalan di perangkat), editor dialog per balon, terjemahan massal untuk seluruh halaman, serta ekspor PDF/JPG/PNG dengan pilihan ukuran hasil.
@@ -7,3 +16,7 @@ Pengguna dapat mendaftarkan akun secara gratis di dalam aplikasi, menambahkan ku
 Bubble merupakan versi gratis dari keluarga Bubble oleh **Riel Labs**. Versi pribadinya bernama Bubble Pro.
 
 Situs web: bubble.riellabs.web.id
+
+## Lisensi
+
+Proyek ini dilisensikan di bawah Lisensi MIT. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
