@@ -1,31 +1,33 @@
+<p align="center"><a href="README.md">English</a> | <a href="README.id.md">Bahasa Indonesia</a></p>
+
 <p align="center">
-  <img src="app/src/main/res/drawable/logo_bubble.png" alt="Logo Bubble" width="140">
+  <img src="app/src/main/res/drawable/logo_bubble.png" alt="Bubble logo" width="140">
 </p>
 
 # Bubble
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisensi-GPL--3.0-blue.svg" alt="Lisensi GPL-3.0"></a>
-  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/github/v/release/andrian219/Bubble-Android?label=Versi&amp;color=informational" alt="Versi terbaru"></a>
-  <a href="https://github.com/andrian219/Bubble-Android/releases"><img src="https://img.shields.io/github/downloads/andrian219/Bubble-Android/total?label=Unduhan" alt="Unduhan"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="GPL-3.0 License"></a>
+  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/github/v/release/andrian219/Bubble-Android?label=Version&amp;color=informational" alt="Latest version"></a>
+  <a href="https://github.com/andrian219/Bubble-Android/releases"><img src="https://img.shields.io/github/downloads/andrian219/Bubble-Android/total?label=Downloads" alt="Downloads"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/badge/Unduh_APK-Terbaru-1DB954?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Unduh APK terbaru" height="40"></a>
+  <a href="https://github.com/andrian219/Bubble-Android/releases/latest"><img src="https://img.shields.io/badge/Download_APK-Latest-1DB954?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download the latest APK" height="40"></a>
 </p>
 
-Bubble adalah aplikasi penerjemah komik dan manga berbasis kecerdasan buatan yang dapat digunakan secara gratis dengan kunci API milik pengguna sendiri (Gemini, Groq, OpenAI, atau OpenRouter).
+Bubble is an AI-powered comic and manga translation application that can be used free of charge with the user's own API key (Gemini, Groq, OpenAI, or OpenRouter).
 
-Pengguna dapat mendaftarkan akun secara gratis di dalam aplikasi, menambahkan kunci API, mengunggah halaman komik (PDF/JPG/PNG), dan menerjemahkan dialognya ke dalam Bahasa Indonesia. Aplikasi ini dilengkapi penghapus teks berbasis kecerdasan buatan (LaMa, berjalan di perangkat), editor dialog per balon, terjemahan massal untuk seluruh halaman, serta ekspor PDF/JPG/PNG dengan pilihan ukuran hasil.
+Users can register an account free of charge within the application, add an API key, upload comic pages (PDF/JPG/PNG), and translate the dialogue into Indonesian. The application includes an AI text remover (LaMa, running on the device), a per-balloon dialogue editor, bulk translation for entire pages, and PDF/JPG/PNG export with a choice of output size.
 
-Bubble merupakan versi gratis dari keluarga Bubble oleh **Riel Labs**. Versi pribadinya bernama Bubble Pro.
+Bubble is the free version of the Bubble family by **Riel Labs**. Its private version is called Bubble Pro.
 
-Situs web: bubble.riellabs.web.id
+Website: bubble.riellabs.web.id
 
-## Lisensi
+## License
 
-Proyek ini dilisensikan di bawah Lisensi GPL-3.0. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
+This project is licensed under the GPL-3.0 License. See the [LICENSE](LICENSE) file for full details.
 
-## Dukung
+## Support
 
-<p align="center"><a href="https://trakteer.id/riel283"><img src="https://img.shields.io/badge/Dukung_di-Trakteer-BF1E2E?style=for-the-badge" alt="Dukung di Trakteer" height="40"></a></p>
+<p align="center"><a href="https://trakteer.id/riel283"><img src="https://img.shields.io/badge/Support_on-Trakteer-BF1E2E?style=for-the-badge" alt="Support on Trakteer" height="40"></a></p>
