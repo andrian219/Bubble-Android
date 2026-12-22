@@ -11,8 +11,8 @@ android {
         applicationId = "com.riellabs.bubble"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.03"
+        versionCode = 5
+        versionName = "1.04"
         ndk {
             abiFilters.add("arm64-v8a")
             abiFilters.add("armeabi-v7a")
