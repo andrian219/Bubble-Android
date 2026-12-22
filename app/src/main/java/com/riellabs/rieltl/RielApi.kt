@@ -216,7 +216,7 @@ Return ONLY a valid JSON array.
     }
 
     // Satu lembar manhwa = satu permintaan AI lewat jalur kunci yang sama.
-    // Lembar dikirim utuh (maks 900x3000, JPEG 85 seperti web), tidak
+    // Lembar dikirim utuh (maks 900x4000, JPEG 85 seperti web), tidak
     // diperkecil ke 1100 seperti halaman manga. Hasilnya kotak mentah
     // terhadap lembar; pemetaan balik ke potongan ada di Manhwa.kt.
     suspend fun translateLembarDirect(
@@ -229,7 +229,7 @@ Return ONLY a valid JSON array.
         jumlahHalaman: Int = 0
     ): List<KotakMentah> = withContext(Dispatchers.IO) {
         // Tumpukan manga dikirim utuh; memperkecil ke 3000 akan menghancurkan hurufnya.
-        val maksSisi = if (manhwa) 3000 else maxOf(lembarBitmap.width, lembarBitmap.height)
+        val maksSisi = if (manhwa) 4000 else maxOf(lembarBitmap.width, lembarBitmap.height)
         val base64Img = MediaHelper.bitmapToBase64(lembarBitmap, maksSisi = maksSisi, kualitas = 85)
         val rawText = panggilAi(bangunPrompt(sourceLang, manhwa = manhwa, tumpukan = jumlahHalaman), base64Img, selectedModel, kunci, penyedia)
         parseKotakMentah(rawText)
