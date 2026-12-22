@@ -13,7 +13,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // Mode manhwa: potongan strip berurutan digabung vertikal jadi lembar
-// lebar maks 900px tinggi maks 3000px, satu permintaan AI per lembar,
+// lebar maks 900px tinggi maks 4000px, satu permintaan AI per lembar,
 // lalu box_2d dipetakan balik ke potongan asalnya. Sama seperti web.
 // Mode manga tidak menyentuh berkas ini sama sekali.
 
@@ -53,7 +53,7 @@ fun buatLembar(indeks: List<Int>, ukuran: Map<Int, Pair<Int, Int>>): List<Lembar
     val lebarUrut = urut.map { ukuran.getValue(it).first }.sorted()
     val median = lebarUrut[lebarUrut.size / 2]
     val w = max(320, min(900, median))
-    // Strip kontinu dalam skala lembar; jendela 3000px bergeser 2500px
+    // Strip kontinu dalam skala lembar; jendela 4000px bergeser 3500px
     // (tumpang-tindih 500px) supaya kotak narasi/dialog yang terpotong di
     // batas satu lembar tampil utuh di lembar tetangganya. Duplikat zona
     // tumpang-tindih disaring gabungDialog saat hasil digabungkan.
@@ -67,7 +67,7 @@ fun buatLembar(indeks: List<Int>, ukuran: Map<Int, Pair<Int, Int>>): List<Lembar
     val hasil = mutableListOf<LembarManhwa>()
     var mulai = 0f
     while (mulai < total) {
-        val akhir = min(mulai + 3000f, total)
+        val akhir = min(mulai + 4000f, total)
         val items = mutableListOf<SegmenLembar>()
         for (k in urut.indices) {
             val i = urut[k]
@@ -87,7 +87,7 @@ fun buatLembar(indeks: List<Int>, ukuran: Map<Int, Pair<Int, Int>>): List<Lembar
             hasil.add(LembarManhwa(w, max(1, (akhir - mulai).roundToInt()), items))
         }
         if (akhir >= total) break
-        mulai += 2500f
+        mulai += 3500f
     }
     return hasil
 }
