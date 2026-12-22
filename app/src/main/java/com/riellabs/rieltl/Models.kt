@@ -63,8 +63,8 @@ object MediaHelper {
     fun bitmapToBase64(bitmap: Bitmap, maksSisi: Int = 1100, kualitas: Int = 82): String {
         // Salinan kirim diperkecil (sisi terpanjang maks 1100, JPEG 82) supaya
         // unggahan ringan di jaringan lambat. Bitmap asli halaman TIDAK diubah
-        // dan TIDAK di-recycle di sini. Lembar manhwa memakai maksSisi 3000
-        // supaya strip 900x3000 terkirim utuh.
+        // dan TIDAK di-recycle di sini. Lembar manhwa memakai maksSisi 4000
+        // supaya strip 900x4000 terkirim utuh.
         val maks = maksSisi
         val terpanjang = max(bitmap.width, bitmap.height)
         val kirim = if (terpanjang > maks) {
