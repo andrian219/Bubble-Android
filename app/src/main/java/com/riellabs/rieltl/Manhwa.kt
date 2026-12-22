@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -52,31 +53,43 @@ fun buatLembar(indeks: List<Int>, ukuran: Map<Int, Pair<Int, Int>>): List<Lembar
     val lebarUrut = urut.map { ukuran.getValue(it).first }.sorted()
     val median = lebarUrut[lebarUrut.size / 2]
     val w = max(320, min(900, median))
-    val maksTinggi = 3000
-    val lembar = mutableListOf<MutableList<SegmenLembar>>()
-    var tinggiKini = 0
-    fun mulaiBaru() {
-        lembar.add(mutableListOf())
-        tinggiKini = 0
+    // Strip kontinu dalam skala lembar; jendela 3000px bergeser 2500px
+    // (tumpang-tindih 500px) supaya kotak narasi/dialog yang terpotong di
+    // batas satu lembar tampil utuh di lembar tetangganya. Duplikat zona
+    // tumpang-tindih disaring gabungDialog saat hasil digabungkan.
+    val awal = FloatArray(urut.size)
+    var total = 0f
+    for (k in urut.indices) {
+        val (imgW, imgH) = ukuran.getValue(urut[k])
+        awal[k] = total
+        total += imgH.toFloat() * w.toFloat() / imgW.toFloat()
     }
-    for (i in urut) {
-        val (imgW, imgH) = ukuran.getValue(i)
-        val skala = w.toFloat() / imgW.toFloat()
-        var srcY = 0
-        while (srcY < imgH) {
-            if (lembar.isEmpty() || tinggiKini >= maksTinggi) mulaiBaru()
-            val ruang = maksTinggi - tinggiKini
-            val srcH = min(imgH - srcY, max(1, floor(ruang / skala).toInt()))
-            val destH = max(1, (srcH * skala).roundToInt())
-            lembar.last().add(SegmenLembar(i, srcY, srcH, tinggiKini, destH))
-            tinggiKini += destH
-            srcY += srcH
-            if (srcY < imgH) mulaiBaru()
+    val hasil = mutableListOf<LembarManhwa>()
+    var mulai = 0f
+    while (mulai < total) {
+        val akhir = min(mulai + 3000f, total)
+        val items = mutableListOf<SegmenLembar>()
+        for (k in urut.indices) {
+            val i = urut[k]
+            val (imgW, imgH) = ukuran.getValue(i)
+            val skala = w.toFloat() / imgW.toFloat()
+            val lo = max(awal[k], mulai)
+            val hi = min(awal[k] + imgH * skala, akhir)
+            if (hi <= lo) continue
+            val destY = (lo - mulai).roundToInt()
+            val destH = (hi - mulai).roundToInt() - destY
+            if (destH < 1) continue
+            val srcY = floor((lo - awal[k]) / skala).toInt().coerceIn(0, imgH - 1)
+            val srcEnd = ceil((hi - awal[k]) / skala).toInt().coerceIn(srcY + 1, imgH)
+            items.add(SegmenLembar(i, srcY, srcEnd - srcY, destY, destH))
         }
+        if (items.isNotEmpty()) {
+            hasil.add(LembarManhwa(w, max(1, (akhir - mulai).roundToInt()), items))
+        }
+        if (akhir >= total) break
+        mulai += 2500f
     }
-    return lembar.filter { it.isNotEmpty() }.map { items ->
-        LembarManhwa(w, items.sumOf { it.destH }, items)
-    }
+    return hasil
 }
 
 // Hanya indeks berurutan yang digabung; celah memulai kelompok baru.
@@ -149,4 +162,37 @@ fun petakanHasilLembar(
         )
     }
     return perHalaman
+}
+
+// Gabungkan dialog hasil lembar baru ke yang sudah ada. Kotak di zona
+// tumpang-tindih antarlembar muncul dua kali (satu mungkin terpotong di
+// tepi lembar): yang dianggap sama disisakan satu, luasnya yang besar.
+fun gabungDialog(lama: List<DialogBubble>, baru: List<DialogBubble>): List<DialogBubble> {
+    val hasil = lama.toMutableList()
+    for (b in baru) {
+        val k = hasil.indexOfFirst { samaDialog(it, b) }
+        if (k < 0) hasil.add(b)
+        else if (b.w * b.h > hasil[k].w * hasil[k].h) hasil[k] = b
+    }
+    return hasil
+}
+
+private fun samaDialog(a: DialogBubble, b: DialogBubble): Boolean {
+    val irisanW = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+    val irisanH = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+    if (irisanW <= 0f || irisanH <= 0f) return false
+    val luasKecil = min(a.w * a.h, b.w * b.h)
+    if (luasKecil <= 0f || irisanW * irisanH / luasKecil <= 0.5f) return false
+    return teksMirip(a.original, b.original) || teksMirip(a.translated, b.translated)
+}
+
+private fun teksMirip(a: String, b: String): Boolean {
+    fun normal(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    val na = normal(a)
+    val nb = normal(b)
+    if (na.isEmpty() || nb.isEmpty()) return na == nb
+    if (na == nb || na.contains(nb) || nb.contains(na)) return true
+    val kataA = na.split(' ').toSet()
+    val kataB = nb.split(' ').toSet()
+    return kataA.intersect(kataB).size.toFloat() / min(kataA.size, kataB.size) > 0.6f
 }

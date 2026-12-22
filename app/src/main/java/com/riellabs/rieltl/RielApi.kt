@@ -142,7 +142,7 @@ For each detected text:
 6. "type": "bubble" when the text sits inside a speech/thought bubble or a narration box; "free" when the text floats freely on the artwork.
 
 ${gayaAktif()}
-${if (manhwa) "\nMANHWA STRIP CONTEXT: This image is a vertical color webtoon strip made of consecutive slices stacked together. Dialogue often floats OUTSIDE bubbles directly on colored artwork; detect it as type \"free\" with bg_color set to the dominant artwork color directly behind the text so it can be covered. Keep reading order top to bottom across slice boundaries. Skip pure sound-effect lettering (SFX), watermarks, and scanlator credits.\n" else ""}
+${if (manhwa) "\nMANHWA STRIP CONTEXT: This image is a vertical color webtoon strip made of consecutive slices stacked together. Dialogue often floats OUTSIDE bubbles directly on colored artwork; detect it as type \"free\" with bg_color set to the dominant artwork color directly behind the text so it can be covered. Keep reading order top to bottom across slice boundaries. Skip pure sound-effect lettering (SFX), watermarks, and scanlator credits. Narration or dialogue boxes cut off at the top or bottom edge of this sheet must still be reported if their text is readable; never invent text that is not readable. Consecutive sheets overlap, so content at an edge also appears whole in a neighbouring sheet.\n" else ""}
 Return ONLY a valid JSON array.
     """.trimIndent()
 

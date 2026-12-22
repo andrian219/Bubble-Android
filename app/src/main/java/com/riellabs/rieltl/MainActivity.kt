@@ -497,7 +497,7 @@ fun EditorScreen(
                 val perHalaman = petakanHasilLembar(lembar, mentah, ukuran)
                 for ((idx, daftar) in perHalaman) {
                     val lama = if (idx in sudahBersih) mutable[idx].bubbles else emptyList()
-                    mutable[idx] = mutable[idx].copy(bubbles = lama + daftar)
+                    mutable[idx] = mutable[idx].copy(bubbles = gabungDialog(lama, daftar))
                     sudahBersih.add(idx)
                 }
                 pages = mutable.toList()
