@@ -129,7 +129,7 @@ TRANSLATION STYLE (mandatory):
 - Sound effects (SFX lettering) are not translated.
 """
 
-    private fun bangunPrompt(sourceLang: String, manhwa: Boolean = false): String = """
+    private fun bangunPrompt(sourceLang: String, manhwa: Boolean = false, tumpukan: Int = 0): String = """
 You are a professional manga/comic scanlation OCR and translator.
 Detect ALL speech bubbles, thought bubbles, narration boxes, and dialogue text on this page (Source language: $sourceLang).
 ALSO detect free-floating text that is NOT inside any bubble: handwritten side notes, tilted or vertical writing, and text printed on objects in the scene (signs, books, phone screens, shirts, labels). Handwritten notes that carry meaning count as free text; pure sound-effect lettering (SFX) is still skipped.
@@ -143,6 +143,7 @@ For each detected text:
 
 ${gayaAktif()}
 ${if (manhwa) "\nMANHWA STRIP CONTEXT: This image is a vertical color webtoon strip made of consecutive slices stacked together. Dialogue often floats OUTSIDE bubbles directly on colored artwork; detect it as type \"free\" with bg_color set to the dominant artwork color directly behind the text so it can be covered. Keep reading order top to bottom across slice boundaries. Skip pure sound-effect lettering (SFX), watermarks, and scanlator credits. Narration or dialogue boxes cut off at the top or bottom edge of this sheet must still be reported if their text is readable; never invent text that is not readable. Consecutive sheets overlap, so content at an edge also appears whole in a neighbouring sheet.\n" else ""}
+${if (tumpukan > 0) "\nSTACKED PAGES CONTEXT: This single image contains $tumpukan separate manga pages stacked vertically in reading order, each page separated from the next by a solid dark band. The dark bands are separators added by the app, not artwork: ignore them and never report text on them. Detect and translate the texts of EVERY page, top to bottom. box_2d coordinates are relative to the whole stacked image. Never merge texts from different pages and never let a box cross a dark band.\n" else ""}
 Return ONLY a valid JSON array.
     """.trimIndent()
 
@@ -223,10 +224,14 @@ Return ONLY a valid JSON array.
         sourceLang: String,
         selectedModel: String,
         kunci: String,
-        penyedia: String
+        penyedia: String,
+        manhwa: Boolean = true,
+        jumlahHalaman: Int = 0
     ): List<KotakMentah> = withContext(Dispatchers.IO) {
-        val base64Img = MediaHelper.bitmapToBase64(lembarBitmap, maksSisi = 3000, kualitas = 85)
-        val rawText = panggilAi(bangunPrompt(sourceLang, manhwa = true), base64Img, selectedModel, kunci, penyedia)
+        // Tumpukan manga dikirim utuh; memperkecil ke 3000 akan menghancurkan hurufnya.
+        val maksSisi = if (manhwa) 3000 else maxOf(lembarBitmap.width, lembarBitmap.height)
+        val base64Img = MediaHelper.bitmapToBase64(lembarBitmap, maksSisi = maksSisi, kualitas = 85)
+        val rawText = panggilAi(bangunPrompt(sourceLang, manhwa = manhwa, tumpukan = jumlahHalaman), base64Img, selectedModel, kunci, penyedia)
         parseKotakMentah(rawText)
     }
 

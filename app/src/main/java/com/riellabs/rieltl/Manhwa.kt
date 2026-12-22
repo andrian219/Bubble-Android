@@ -103,10 +103,41 @@ fun kelompokBerurutan(indeks: List<Int>): List<List<Int>> {
     return kelompok
 }
 
-fun gambarLembar(pages: List<ComicPage>, lembar: LembarManhwa): Bitmap {
+// Manga multi-halaman satu kirim: halaman tercentang ditumpuk vertikal
+// jadi satu gambar dipisah pita gelap 24px, lalu dipetakan balik per
+// halaman dengan petakanHasilLembar yang sama seperti manhwa. Lebar
+// menyusut bila tumpukan sangat tinggi supaya bitmap kiriman tidak
+// raksasa di HP 4GB (peringatan huruf kecil tampil di pemilih).
+fun buatTumpukanManga(indeks: List<Int>, ukuran: Map<Int, Pair<Int, Int>>): LembarManhwa {
+    val urut = indeks.sorted()
+    if (urut.isEmpty()) return LembarManhwa(320, 1, emptyList())
+    val lebarUrut = urut.map { ukuran.getValue(it).first }.sorted()
+    var w = max(320, min(900, lebarUrut[lebarUrut.size / 2]))
+    fun totalTinggi(lebar: Int): Int {
+        var t = 24 * max(0, urut.size - 1)
+        for (i in urut) {
+            val (iw, ih) = ukuran.getValue(i)
+            t += max(1, (ih.toFloat() * lebar / iw).roundToInt())
+        }
+        return t
+    }
+    val totalAwal = totalTinggi(w)
+    if (totalAwal > 10000) w = max(240, (w.toFloat() * 10000f / totalAwal).roundToInt())
+    val items = mutableListOf<SegmenLembar>()
+    var y = 0
+    for (i in urut) {
+        val (iw, ih) = ukuran.getValue(i)
+        val destH = max(1, (ih.toFloat() * w / iw).roundToInt())
+        items.add(SegmenLembar(i, 0, ih, y, destH))
+        y += destH + 24
+    }
+    return LembarManhwa(w, max(1, y - 24), items)
+}
+
+fun gambarLembar(pages: List<ComicPage>, lembar: LembarManhwa, latar: Int = Color.WHITE): Bitmap {
     val bmp = Bitmap.createBitmap(lembar.lebar, lembar.tinggi, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    canvas.drawColor(Color.WHITE)
+    canvas.drawColor(latar)  // putih manhwa; gelap = pita pemisah tumpukan manga
     val cat = Paint(Paint.FILTER_BITMAP_FLAG)
     for (it in lembar.items) {
         val img = pages[it.idx].bitmap

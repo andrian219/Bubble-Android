@@ -29,6 +29,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -478,7 +481,8 @@ fun EditorScreen(
         daftarLembar: List<LembarManhwa>,
         mutable: MutableList<ComicPage>,
         lapor: (Int, Int) -> Unit = { _, _ -> },
-        berhenti: () -> Boolean = { false }
+        berhenti: () -> Boolean = { false },
+        manhwa: Boolean = true
     ): Pair<Int, String> {
         val ukuran = ukuranHalaman()
         val sudahBersih = mutableSetOf<Int>()
@@ -488,10 +492,12 @@ fun EditorScreen(
             if (berhenti()) break
             nomor++
             lapor(nomor, daftarLembar.size)
-            val bmp = withContext(Dispatchers.Default) { gambarLembar(mutable, lembar) }
+            val bmp = withContext(Dispatchers.Default) {
+                gambarLembar(mutable, lembar, if (manhwa) android.graphics.Color.WHITE else 0xFF1F2430.toInt())
+            }
             try {
                 val (mentah, sumber) = cobaKunci { k, penyedia ->
-                    RielApi.translateLembarDirect(bmp, selectedLang, selectedModel, k.kunci, penyedia)
+                    RielApi.translateLembarDirect(bmp, selectedLang, selectedModel, k.kunci, penyedia, manhwa, if (manhwa) 0 else lembar.items.size)
                 }
                 jalur = sumber
                 val perHalaman = petakanHasilLembar(lembar, mentah, ukuran)
@@ -584,47 +590,43 @@ fun EditorScreen(
         return null
     }
 
-    fun jalankanMassal(target: List<Int>, perBatch: Int) {
+    fun jalankanMassal(target: List<Int>) {
         scope.launch {
             isBusy = true
             massalJalan = true
             berhentiDiminta = false
-            var selesai = 0
-            var gagalTotal = false
             try {
                 val mutable = pages.toMutableList()
                 if (modeFormat == "manhwa") {
-                    // Semua halaman manhwa: per lembar gabungan, bukan per potongan.
-                    val ukuran = ukuranHalaman()
-                    val semuaLembar = kelompokBerurutan(target).flatMap { buatLembar(it, ukuran) }
+                    // Potongan tercentang dijahit logis per kelompok berurutan,
+                    // lalu dipotong lembar 3000px tumpang-tindih 500px.
+                    val semuaLembar = kelompokBerurutan(target).flatMap { buatLembar(it, ukuranHalaman()) }
                     val (lembarSelesai, jalur) = jalankanLembar(
                         semuaLembar,
                         mutable,
                         lapor = { n, total -> statusText = "Mode manhwa: lembar $n dari $total..." },
                         berhenti = { berhentiDiminta }
                     )
-                    selesai = target.size
                     statusText = if (berhentiDiminta) {
-                        "Dihentikan \u2014 lembar manhwa yang sudah jalan tetap tersimpan."
+                        "Dihentikan \u2014 $lembarSelesai dari ${semuaLembar.size} lembar manhwa selesai dan tersimpan."
                     } else {
                         "Semua ${target.size} potongan selesai dalam $lembarSelesai lembar manhwa \u2014 lewat $jalur."
                     }
                 } else {
-                    for (idxHal in target) {
-                        if (berhentiDiminta) break
-                        statusText = "Batch: halaman ${idxHal + 1} / ${pages.size}..."
-                        val bubbles = terjemahkanSatu(mutable[idxHal]).first
-                        mutable[idxHal] = mutable[idxHal].copy(bubbles = bubbles)
-                        pages = mutable.toList()
-                        selesai++
-                    }
-
-                    statusText = if (gagalTotal) {
-                        "Maaf, AI tidak merespons. $selesai dari ${target.size} halaman pilihan sudah selesai."
-                    } else if (berhentiDiminta) {
-                        "Dihentikan \u2014 $selesai dari ${target.size} halaman pilihan selesai."
-                    } else {
-                        "Semua ${target.size} halaman pilihan selesai!"
+                    // Semua yang dicentang = satu gambar tumpukan = satu kali kirim.
+                    statusText = "Mengirim ${target.size} halaman dalam satu kali kirim ke AI..."
+                    try {
+                        val tumpukan = buatTumpukanManga(target, ukuranHalaman())
+                        val (_, jalur) = jalankanLembar(listOf(tumpukan), mutable, manhwa = false)
+                        statusText = if (berhentiDiminta) {
+                            "Berhenti diminta, tapi satu kali kirim yang sudah berjalan selesai dan hasilnya tersimpan (${target.size} halaman)."
+                        } else {
+                            "Selesai: ${target.size} halaman dalam 1 kali kirim \u2014 lewat $jalur."
+                        }
+                    } catch (e: SecurityException) {
+                        throw e
+                    } catch (e: Exception) {
+                        statusText = "Gagal satu kali kirim: ${e.message}. Halaman tidak diubah."
                     }
                 }
             } catch (e: SecurityException) {
@@ -1608,60 +1610,128 @@ fun EditorScreen(
     }
 
     if (pilihTampil) {
-        AlertDialog(
+        val jumlahPilih = pilihanHalaman.size
+        val manhwaMode = modeFormat == "manhwa"
+        val jumlahLembar = remember(pilihanHalaman, modeFormat, pages) {
+            if (manhwaMode) kelompokBerurutan(pilihanHalaman.sorted()).sumOf { buatLembar(it, ukuranHalaman()).size } else 0
+        }
+        ModalBottomSheet(
             onDismissRequest = { pilihTampil = false },
-            title = { Text("Pilih Halaman", fontFamily = FontFraunces, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text("Centang halaman yang mau diterjemahkan. Yang tidak dicentang tidak ikut.", fontSize = 12.sp, color = MutedText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { pilihanHalaman = pages.indices.toSet() }) {
-                            Text("Centang Semua")
-                        }
-                        TextButton(onClick = { pilihanHalaman = emptySet() }) {
-                            Text("Kosongkan")
-                        }
+            containerColor = BgPaper
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Pilih Halaman", fontSize = 26.sp, fontFamily = FontFraunces, fontWeight = FontWeight.Bold, color = InkDark)
+                Text(
+                    "Centang halaman yang mau dikirim. Semua yang dicentang dikirim dalam satu kali kirim.",
+                    fontSize = 13.sp, color = MutedText
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { pilihanHalaman = pages.indices.toSet() }) {
+                        Text("Centang Semua", color = AccentRed, fontWeight = FontWeight.Bold)
                     }
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        itemsIndexed(pages) { i, _ ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    pilihanHalaman = if (i in pilihanHalaman) pilihanHalaman - i else pilihanHalaman + i
-                                }
-                            ) {
-                                Checkbox(
-                                    checked = i in pilihanHalaman,
-                                    onCheckedChange = { dicentang ->
-                                        pilihanHalaman = if (dicentang) pilihanHalaman + i else pilihanHalaman - i
-                                    }
-                                )
-                                Text("Halaman ${i + 1}", fontSize = 13.sp)
-                            }
-                        }
+                    Text("|", color = BorderSand)
+                    TextButton(onClick = { pilihanHalaman = emptySet() }) {
+                        Text("Kosongkan", color = InkDark)
                     }
-                    Text("${pilihanHalaman.size} halaman dipilih \u2014 diproses satu per satu memakai kunci API milikmu.", fontSize = 12.sp, color = MutedText)
                 }
-            },
-            confirmButton = {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    itemsIndexed(pages) { i, halaman ->
+                        val dicentang = i in pilihanHalaman
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                pilihanHalaman = if (dicentang) pilihanHalaman - i else pilihanHalaman + i
+                            }.padding(vertical = 6.dp)
+                        ) {
+                            val mini = remember(halaman.bitmap) {
+                                val src = halaman.bitmap
+                                val potongH = minOf(src.height, maxOf(1, src.width * 3 / 4))
+                                val potong = Bitmap.createBitmap(src, 0, 0, src.width, potongH)
+                                Bitmap.createScaledBitmap(potong, 128, 96, true)
+                            }
+                            Image(
+                                bitmap = mini.asImageBitmap(),
+                                contentDescription = "Halaman ${i + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(width = 64.dp, height = 48.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(1.dp, BorderSand, RoundedCornerShape(6.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Halaman ${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = InkDark)
+                                Text(
+                                    "${halaman.name} \u2022 ${halaman.bitmap.width}\u00d7${halaman.bitmap.height}",
+                                    fontSize = 12.sp, color = MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Checkbox(
+                                checked = dicentang,
+                                onCheckedChange = { nilai ->
+                                    pilihanHalaman = if (nilai) pilihanHalaman + i else pilihanHalaman - i
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = AccentRed,
+                                    checkmarkColor = Color.White,
+                                    uncheckedColor = MutedText
+                                )
+                            )
+                        }
+                        Divider(color = BorderSand)
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(TintRed, RoundedCornerShape(10.dp))
+                        .border(1.dp, AccentRed, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        when {
+                            jumlahPilih == 0 -> "Belum ada halaman dicentang."
+                            manhwaMode -> "$jumlahPilih potongan dicentang = dijahit, dikirim $jumlahLembar lembar"
+                            else -> "$jumlahPilih halaman dicentang = 1 kali kirim ke Gemini"
+                        },
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkDark
+                    )
+                }
+                if (!manhwaMode && jumlahPilih > 6) {
+                    Text(
+                        "Makin banyak sekali kirim, huruf makin kecil di mata AI.",
+                        fontSize = 12.sp, color = AccentRed
+                    )
+                }
                 Button(
                     onClick = {
                         val target = pilihanHalaman.sorted()
                         pilihTampil = false
-                        if (target.isNotEmpty()) jalankanMassal(target, 1)
+                        if (target.isNotEmpty()) jalankanMassal(target)
                     },
-                    enabled = pilihanHalaman.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentRed)
+                    enabled = jumlahPilih > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = InkDark, contentColor = Color.White),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Text("Mulai Terjemahkan (${pilihanHalaman.size})")
+                    Text(
+                        if (manhwaMode) "Kirim $jumlahPilih Potongan" else "Kirim $jumlahPilih Halaman",
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold
+                    )
                 }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { pilihTampil = false }) {
-                    Text("Batal")
+                TextButton(
+                    onClick = { pilihTampil = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Batal", color = InkDark, fontSize = 15.sp)
                 }
             }
-        )
+        }
     }
 
     if (kerjaKonfirmasi != null) {
