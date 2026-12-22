@@ -357,6 +357,15 @@ fun EditorScreen(
     var pilihanHalaman by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var idKerjaAktif by remember { mutableStateOf<String?>(null) }
     var sidikKerjaAktif by remember { mutableStateOf("") }
+    // Format komik: pilihan terakhir diingat, ditanyakan sesudah unggah.
+    var modeFormat by remember {
+        mutableStateOf(
+            if (context.getSharedPreferences("bubble_prefs", Context.MODE_PRIVATE)
+                    .getString("format_komik", "manga") == "manhwa"
+            ) "manhwa" else "manga"
+        )
+    }
+    var tampilPopupFormat by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val tersimpan = context.getSharedPreferences("bubble_prefs", Context.MODE_PRIVATE)
@@ -434,15 +443,16 @@ fun EditorScreen(
             .edit().putString("kunci_sendiri_json", arr.toString()).apply()
     }
 
-    suspend fun terjemahkanSatu(target: ComicPage): Pair<List<DialogBubble>, String> {
+    // Jalur kunci yang sama untuk halaman manga dan lembar manhwa:
+    // gaya dari server, kunci sendiri dicoba satu per satu.
+    suspend fun <T> cobaKunci(panggil: suspend (KunciSendiri, String) -> T): Pair<T, String> {
         RielApi.muatGayaDariServer(token)
         if (kunciSendiri.isEmpty()) throw IllegalStateException("Bubble memakai kunci API milikmu. Tambahkan dulu di Pengaturan \u2192 Kunci API (maksimal 5 kunci).")
         var galatTerakhir: Exception? = null
         for (k in kunciSendiri) {
             val penyedia = RielApi.deteksiPenyedia(k.nama, k.kunci) ?: continue
             try {
-                val hasil = RielApi.translatePageDirect(target, selectedLang, selectedModel, k.kunci, penyedia)
-                return hasil to "kunci sendiri \"${k.nama}\""
+                return panggil(k, penyedia) to "kunci sendiri \"${k.nama}\""
             } catch (e: SecurityException) {
                 throw e
             } catch (e: Exception) {
@@ -450,6 +460,52 @@ fun EditorScreen(
             }
         }
         throw IllegalStateException(galatTerakhir?.message ?: "Tidak ada kunci yang dikenal. Periksa nama dan jenis kuncimu.")
+    }
+
+    suspend fun terjemahkanSatu(target: ComicPage): Pair<List<DialogBubble>, String> =
+        cobaKunci { k, penyedia ->
+            RielApi.translatePageDirect(target, selectedLang, selectedModel, k.kunci, penyedia)
+        }
+
+    fun ukuranHalaman(): Map<Int, Pair<Int, Int>> =
+        pages.mapIndexed { i, p -> i to (p.bitmap.width to p.bitmap.height) }.toMap()
+
+    // Terjemahkan daftar lembar manhwa satu per satu ke mutable. Potongan
+    // yang terbelah dua lembar tidak saling menghapus: lembar pertama
+    // mengganti dialog potongan itu, lembar berikutnya menggabungkan.
+    // Mengembalikan (lembar selesai, jalur kunci terakhir).
+    suspend fun jalankanLembar(
+        daftarLembar: List<LembarManhwa>,
+        mutable: MutableList<ComicPage>,
+        lapor: (Int, Int) -> Unit = { _, _ -> },
+        berhenti: () -> Boolean = { false }
+    ): Pair<Int, String> {
+        val ukuran = ukuranHalaman()
+        val sudahBersih = mutableSetOf<Int>()
+        var jalur = ""
+        var nomor = 0
+        for (lembar in daftarLembar) {
+            if (berhenti()) break
+            nomor++
+            lapor(nomor, daftarLembar.size)
+            val bmp = withContext(Dispatchers.Default) { gambarLembar(mutable, lembar) }
+            try {
+                val (mentah, sumber) = cobaKunci { k, penyedia ->
+                    RielApi.translateLembarDirect(bmp, selectedLang, selectedModel, k.kunci, penyedia)
+                }
+                jalur = sumber
+                val perHalaman = petakanHasilLembar(lembar, mentah, ukuran)
+                for ((idx, daftar) in perHalaman) {
+                    val lama = if (idx in sudahBersih) mutable[idx].bubbles else emptyList()
+                    mutable[idx] = mutable[idx].copy(bubbles = lama + daftar)
+                    sudahBersih.add(idx)
+                }
+                pages = mutable.toList()
+            } finally {
+                bmp.recycle()
+            }
+        }
+        return nomor to jalur
     }
 
 
@@ -463,14 +519,14 @@ fun EditorScreen(
                     isBusy = true
                     statusText = "Menyusun PDF (${pages.size} halaman)..."
                     withContext(Dispatchers.IO) {
-                        MediaHelper.savePagesAsPdf(context, pages, globalStyle, docName, if (tingkat == "maksimal") 100 else kualitas, skala)
+                        MediaHelper.savePagesAsPdf(context, pages, globalStyle, docName, if (tingkat == "maksimal") 100 else kualitas, skala, manhwa = modeFormat == "manhwa")
                     }
                     statusText = "PDF tersimpan di Downloads/Bubble."
                 } else {
                     val pg = pages[currentIdx]
                     withContext(Dispatchers.IO) {
                         var outBmp = Bitmap.createBitmap(pg.bitmap.width, pg.bitmap.height, Bitmap.Config.ARGB_8888)
-                        renderPageToAndroidCanvas(Canvas(outBmp), context, pg, globalStyle, -1, false)
+                        renderPageToAndroidCanvas(Canvas(outBmp), context, pg, globalStyle, -1, false, manhwa = modeFormat == "manhwa")
                         if (skala != 1f) {
                             val kecil = Bitmap.createScaledBitmap(outBmp, (outBmp.width * skala).toInt().coerceAtLeast(1), (outBmp.height * skala).toInt().coerceAtLeast(1), true)
                             outBmp.recycle()
@@ -537,7 +593,24 @@ fun EditorScreen(
             var gagalTotal = false
             try {
                 val mutable = pages.toMutableList()
-                                    for (idxHal in target) {
+                if (modeFormat == "manhwa") {
+                    // Semua halaman manhwa: per lembar gabungan, bukan per potongan.
+                    val ukuran = ukuranHalaman()
+                    val semuaLembar = kelompokBerurutan(target).flatMap { buatLembar(it, ukuran) }
+                    val (lembarSelesai, jalur) = jalankanLembar(
+                        semuaLembar,
+                        mutable,
+                        lapor = { n, total -> statusText = "Mode manhwa: lembar $n dari $total..." },
+                        berhenti = { berhentiDiminta }
+                    )
+                    selesai = target.size
+                    statusText = if (berhentiDiminta) {
+                        "Dihentikan \u2014 lembar manhwa yang sudah jalan tetap tersimpan."
+                    } else {
+                        "Semua ${target.size} potongan selesai dalam $lembarSelesai lembar manhwa \u2014 lewat $jalur."
+                    }
+                } else {
+                    for (idxHal in target) {
                         if (berhentiDiminta) break
                         statusText = "Batch: halaman ${idxHal + 1} / ${pages.size}..."
                         val bubbles = terjemahkanSatu(mutable[idxHal]).first
@@ -545,14 +618,14 @@ fun EditorScreen(
                         pages = mutable.toList()
                         selesai++
                     }
-                
 
-                statusText = if (gagalTotal) {
-                    "Maaf, AI tidak merespons. $selesai dari ${target.size} halaman pilihan sudah selesai."
-                } else if (berhentiDiminta) {
-                    "Dihentikan \u2014 $selesai dari ${target.size} halaman pilihan selesai."
-                } else {
-                    "Semua ${target.size} halaman pilihan selesai!"
+                    statusText = if (gagalTotal) {
+                        "Maaf, AI tidak merespons. $selesai dari ${target.size} halaman pilihan sudah selesai."
+                    } else if (berhentiDiminta) {
+                        "Dihentikan \u2014 $selesai dari ${target.size} halaman pilihan selesai."
+                    } else {
+                        "Semua ${target.size} halaman pilihan selesai!"
+                    }
                 }
             } catch (e: SecurityException) {
                 onLogout()
@@ -652,6 +725,7 @@ fun EditorScreen(
                 currentIdx = if (loaded.isNotEmpty()) 0 else -1
                 selectedBubbleIdx = -1
                 statusText = "${loaded.size} halaman siap diterjemahkan."
+                if (loaded.isNotEmpty()) tampilPopupFormat = true
             } catch (e: Exception) {
                 statusText = "Gagal memuat: ${e.message}"
                 Toast.makeText(context, statusText, Toast.LENGTH_LONG).show()
@@ -783,13 +857,25 @@ fun EditorScreen(
                                 isBusy = true
                                 statusText = "Menerjemahkan halaman ${currentIdx + 1}..."
                                 try {
-                                    val target = pages[currentIdx]
-                                    val (bubbles, sumberTl) = terjemahkanSatu(target)
-                                    pages = pages.toMutableList().also {
-                                        it[currentIdx] = target.copy(bubbles = bubbles)
+                                    if (modeFormat == "manhwa") {
+                                        // Satu lembar mulai potongan aktif.
+                                        val sisa = (currentIdx until pages.size).toList()
+                                        val lembarPertama = buatLembar(sisa, ukuranHalaman()).first()
+                                        val indeksLembar = lembarPertama.items.map { it.idx }.distinct()
+                                        statusText = "Mode manhwa: menerjemahkan potongan ${indeksLembar.first() + 1}\u2013${indeksLembar.last() + 1} sebagai satu lembar..."
+                                        val mutable = pages.toMutableList()
+                                        val (_, jalur) = jalankanLembar(listOf(lembarPertama), mutable)
+                                        selectedBubbleIdx = -1
+                                        statusText = "Lembar manhwa selesai (${pages[currentIdx].bubbles.size} dialog di potongan ini) \u2014 lewat $jalur."
+                                    } else {
+                                        val target = pages[currentIdx]
+                                        val (bubbles, sumberTl) = terjemahkanSatu(target)
+                                        pages = pages.toMutableList().also {
+                                            it[currentIdx] = target.copy(bubbles = bubbles)
+                                        }
+                                        selectedBubbleIdx = -1
+                                        statusText = if (sumberTl == "server") "Selesai (${bubbles.size} dialog terdeteksi)." else "Selesai (${bubbles.size} dialog terdeteksi, lewat $sumberTl)."
                                     }
-                                    selectedBubbleIdx = -1
-                                    statusText = if (sumberTl == "server") "Selesai (${bubbles.size} dialog terdeteksi)." else "Selesai (${bubbles.size} dialog terdeteksi, lewat $sumberTl)."
                                 } catch (e: SecurityException) {
                                     onLogout()
                                 } catch (e: Exception) {
@@ -921,7 +1007,8 @@ fun EditorScreen(
                         onAddStroke = { stroke ->
                             val newStrokes = activePage.eraserStrokes + stroke
                             pages = pages.toMutableList().also { it[currentIdx] = activePage.copy(eraserStrokes = newStrokes) }
-                        }
+                        },
+                        manhwa = modeFormat == "manhwa"
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1452,6 +1539,72 @@ fun EditorScreen(
                 TextButton(onClick = { eksporMenunggu = null }) { Text("Batal") }
             }
         )
+    }
+
+    if (tampilPopupFormat) {
+        ModalBottomSheet(
+            onDismissRequest = { tampilPopupFormat = false },
+            containerColor = BgPaper
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Ini manga atau manhwa?", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = InkDark)
+                Text(
+                    "Pilih formatnya, fitur terjemahan menyesuaikan.",
+                    fontSize = 14.sp,
+                    color = MutedText
+                )
+                Spacer(Modifier.height(6.dp))
+                listOf(
+                    Triple("manga", "Manga", "Halaman, hitam putih, balon dialog"),
+                    Triple("manhwa", "Manhwa", "Strip panjang berwarna")
+                ).forEach { (nilai, label, keterangan) ->
+                    val terpilih = modeFormat == nilai
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 64.dp)
+                            .border(
+                                width = if (terpilih) 1.5.dp else 1.dp,
+                                color = if (terpilih) AccentRed else BorderSand,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                modeFormat = nilai
+                                context.getSharedPreferences("bubble_prefs", Context.MODE_PRIVATE)
+                                    .edit().putString("format_komik", nilai).apply()
+                                tampilPopupFormat = false
+                                statusText = if (nilai == "manhwa") {
+                                    "${pages.size} potongan siap. Mode manhwa: strip digabung per lembar saat diterjemahkan."
+                                } else {
+                                    "${pages.size} halaman siap diterjemahkan."
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = InkDark)
+                            Text(keterangan, fontSize = 14.sp, color = MutedText)
+                        }
+                        if (terpilih) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "Terpilih",
+                                tint = AccentRed,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+                Text("Pilihan terakhir diingat.", fontSize = 13.sp, color = MutedText)
+            }
+        }
     }
 
     if (pilihTampil) {

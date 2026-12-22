@@ -176,7 +176,8 @@ fun renderPageToAndroidCanvas(
     showGuides: Boolean,
     activeStroke: BrushStroke? = null,
     eraserPreview: Pair<Offset, Float>? = null,
-    overrideBubble: Pair<Int, DialogBubble>? = null
+    overrideBubble: Pair<Int, DialogBubble>? = null,
+    manhwa: Boolean = false
 ) {
     canvas.drawBitmap(page.bitmap, 0f, 0f, null)
 
@@ -223,10 +224,13 @@ fun renderPageToAndroidCanvas(
         val tebalPalsu = FontKomik.perluTebalPalsu(st.fontKey)
         textFillPaint.isFakeBoldText = tebalPalsu
         textStrokePaint.isFakeBoldText = tebalPalsu
-        val bx = b.x - st.pad
-        val by = b.y - st.pad
-        val bw = max(20f, b.w + st.pad * 2f)
-        val bh = max(20f, b.h + st.pad * 2f)
+        // Manhwa: bidang penutup teks asli diperlebar 7px (dialog sering
+        // menempel langsung di gambar berwarna), seperti web.
+        val padEfektif = st.pad + if (manhwa) 7f else 0f
+        val bx = b.x - padEfektif
+        val by = b.y - padEfektif
+        val bw = max(20f, b.w + padEfektif * 2f)
+        val bh = max(20f, b.h + padEfektif * 2f)
 
         val bebasTerhapus = b.jenis == "bebas" && b.sudahHapus
         val bgColor = sampleBubbleColor(page.bitmap, bx, by, bw, bh, b.bgColorHex)
@@ -250,12 +254,15 @@ fun renderPageToAndroidCanvas(
         val textColor = if (darkBg) Color.WHITE else Color.BLACK
         val outlineColor = if (darkBg) Color.BLACK else Color.WHITE
 
-        var fontSize = max(12f, min(min(bw / 4.8f, bh / 2.2f), 42f)) * (st.fontScale / 100f)
+        // Preset huruf manhwa: x1,08 dan jarak baris 1,28 (manga 1,15).
+        val faktorBaris = if (manhwa) 1.28f else 1.15f
+        var fontSize = max(12f, min(min(bw / 4.8f, bh / 2.2f), 42f)) * (st.fontScale / 100f) *
+            if (manhwa) 1.08f else 1f
         var lines = emptyList<String>()
         while (fontSize >= 10f) {
             textFillPaint.textSize = fontSize
             lines = wrapText(textFillPaint, upperText, bw * 0.88f)
-            if (lines.size * (fontSize * 1.15f) <= bh * 0.9f) break
+            if (lines.size * (fontSize * faktorBaris) <= bh * 0.9f) break
             fontSize -= 1f
         }
 
@@ -265,7 +272,7 @@ fun renderPageToAndroidCanvas(
         textStrokePaint.color = outlineColor
         textStrokePaint.strokeWidth = max(2f, fontSize * 0.14f)
 
-        val lineHeight = fontSize * 1.15f
+        val lineHeight = fontSize * faktorBaris
         val totalH = lines.size * lineHeight
         val startY = by + (bh - totalH) / 2f + lineHeight / 2f - (textFillPaint.descent() + textFillPaint.ascent()) / 2f
 
@@ -329,7 +336,8 @@ fun InteractiveComicCanvas(
     brushSize: Float,
     onSelectBubble: (Int) -> Unit,
     onUpdateBubble: (Int, DialogBubble) -> Unit,
-    onAddStroke: (BrushStroke) -> Unit
+    onAddStroke: (BrushStroke) -> Unit,
+    manhwa: Boolean = false
 ) {
     val imgW = page.bitmap.width.toFloat()
     val imgH = page.bitmap.height.toFloat()
@@ -567,7 +575,8 @@ fun InteractiveComicCanvas(
                     showGuides = showGuides,
                     activeStroke = activeStroke,
                     eraserPreview = if (eraserMode && pointerPos != null) pointerPos!! to brushSize else null,
-                    overrideBubble = overridePair
+                    overrideBubble = overridePair,
+                    manhwa = manhwa
                 )
                 canvas.nativeCanvas.restore()
             }

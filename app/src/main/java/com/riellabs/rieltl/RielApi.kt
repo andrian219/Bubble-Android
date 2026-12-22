@@ -129,7 +129,7 @@ TRANSLATION STYLE (mandatory):
 - Sound effects (SFX lettering) are not translated.
 """
 
-    private fun bangunPrompt(sourceLang: String): String = """
+    private fun bangunPrompt(sourceLang: String, manhwa: Boolean = false): String = """
 You are a professional manga/comic scanlation OCR and translator.
 Detect ALL speech bubbles, thought bubbles, narration boxes, and dialogue text on this page (Source language: $sourceLang).
 ALSO detect free-floating text that is NOT inside any bubble: handwritten side notes, tilted or vertical writing, and text printed on objects in the scene (signs, books, phone screens, shirts, labels). Handwritten notes that carry meaning count as free text; pure sound-effect lettering (SFX) is still skipped.
@@ -142,7 +142,7 @@ For each detected text:
 6. "type": "bubble" when the text sits inside a speech/thought bubble or a narration box; "free" when the text floats freely on the artwork.
 
 ${gayaAktif()}
-
+${if (manhwa) "\nMANHWA STRIP CONTEXT: This image is a vertical color webtoon strip made of consecutive slices stacked together. Dialogue often floats OUTSIDE bubbles directly on colored artwork; detect it as type \"free\" with bg_color set to the dominant artwork color directly behind the text so it can be covered. Keep reading order top to bottom across slice boundaries. Skip pure sound-effect lettering (SFX), watermarks, and scanlator credits.\n" else ""}
 Return ONLY a valid JSON array.
     """.trimIndent()
 
@@ -210,12 +210,68 @@ Return ONLY a valid JSON array.
         penyedia: String
     ): List<DialogBubble> = withContext(Dispatchers.IO) {
         val base64Img = MediaHelper.bitmapToBase64(page.bitmap)
-        val prompt = bangunPrompt(sourceLang)
-        val rawText = when (penyedia) {
-            "gemini" -> panggilGeminiLangsung(prompt, base64Img, selectedModel, kunci)
-            else -> panggilOpenAiCompat(prompt, base64Img, penyedia, kunci)
-        }
+        val rawText = panggilAi(bangunPrompt(sourceLang), base64Img, selectedModel, kunci, penyedia)
         parseBubbles(rawText, page.bitmap.width.toFloat(), page.bitmap.height.toFloat())
+    }
+
+    // Satu lembar manhwa = satu permintaan AI lewat jalur kunci yang sama.
+    // Lembar dikirim utuh (maks 900x3000, JPEG 85 seperti web), tidak
+    // diperkecil ke 1100 seperti halaman manga. Hasilnya kotak mentah
+    // terhadap lembar; pemetaan balik ke potongan ada di Manhwa.kt.
+    suspend fun translateLembarDirect(
+        lembarBitmap: android.graphics.Bitmap,
+        sourceLang: String,
+        selectedModel: String,
+        kunci: String,
+        penyedia: String
+    ): List<KotakMentah> = withContext(Dispatchers.IO) {
+        val base64Img = MediaHelper.bitmapToBase64(lembarBitmap, maksSisi = 3000, kualitas = 85)
+        val rawText = panggilAi(bangunPrompt(sourceLang, manhwa = true), base64Img, selectedModel, kunci, penyedia)
+        parseKotakMentah(rawText)
+    }
+
+    private fun panggilAi(
+        prompt: String,
+        base64Img: String,
+        selectedModel: String,
+        kunci: String,
+        penyedia: String
+    ): String = when (penyedia) {
+        "gemini" -> panggilGeminiLangsung(prompt, base64Img, selectedModel, kunci)
+        else -> panggilOpenAiCompat(prompt, base64Img, penyedia, kunci)
+    }
+
+    // Urai jawaban AI jadi kotak mentah. Kotak yang bentuknya rusak tidak
+    // menggagalkan seluruh lembar: angkanya jadi NaN dan dibuang saat
+    // pemetaan (petakanHasilLembar).
+    private fun parseKotakMentah(rawText: String): List<KotakMentah> {
+        val bersih = rawText.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val arr = JSONArray(bersih)
+        val hasil = mutableListOf<KotakMentah>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val box = obj.optJSONArray("box_2d")
+            fun angka(j: Int): Float =
+                if (box != null && box.length() > j) box.optDouble(j, Double.NaN).toFloat() else Float.NaN
+            hasil.add(
+                KotakMentah(
+                    ymin = angka(0),
+                    xmin = angka(1),
+                    ymax = angka(2),
+                    xmax = angka(3),
+                    original = obj.optString("original", ""),
+                    translated = obj.optString("translated", ""),
+                    bgColorHex = obj.optString("bg_color", "#FFFFFF"),
+                    textColorHex = obj.optString("text_color", "#000000"),
+                    jenis = if (obj.optString("type", "bubble") == "free") "bebas" else "balon"
+                )
+            )
+        }
+        return hasil
     }
 
     private fun panggilGeminiLangsung(

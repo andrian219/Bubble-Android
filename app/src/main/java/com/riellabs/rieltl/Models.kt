@@ -60,11 +60,12 @@ data class KunciSendiri(
 )
 
 object MediaHelper {
-    fun bitmapToBase64(bitmap: Bitmap): String {
+    fun bitmapToBase64(bitmap: Bitmap, maksSisi: Int = 1100, kualitas: Int = 82): String {
         // Salinan kirim diperkecil (sisi terpanjang maks 1100, JPEG 82) supaya
         // unggahan ringan di jaringan lambat. Bitmap asli halaman TIDAK diubah
-        // dan TIDAK di-recycle di sini.
-        val maks = 1100
+        // dan TIDAK di-recycle di sini. Lembar manhwa memakai maksSisi 3000
+        // supaya strip 900x3000 terkirim utuh.
+        val maks = maksSisi
         val terpanjang = max(bitmap.width, bitmap.height)
         val kirim = if (terpanjang > maks) {
             val rasio = maks.toFloat() / terpanjang.toFloat()
@@ -78,7 +79,7 @@ object MediaHelper {
             bitmap
         }
         val out = ByteArrayOutputStream()
-        kirim.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        kirim.compress(Bitmap.CompressFormat.JPEG, kualitas, out)
         if (kirim !== bitmap) kirim.recycle()
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
@@ -151,7 +152,8 @@ object MediaHelper {
         globalStyle: BubbleStyle,
         docName: String,
         kualitas: Int = 90,
-        skala: Float = 1f
+        skala: Float = 1f,
+        manhwa: Boolean = false
     ) {
         // PDF disusun manual dengan gambar JPEG di dalamnya supaya berkasnya
         // kecil. Alat PDF bawaan Android menyimpan gambar halaman tanpa
@@ -173,7 +175,8 @@ object MediaHelper {
                 globalStyle = globalStyle,
                 selectedIdx = -1,
                 showGuides = false,
-                eraserPreview = null
+                eraserPreview = null,
+                manhwa = manhwa
             )
             val baos = java.io.ByteArrayOutputStream()
             rendered.compress(Bitmap.CompressFormat.JPEG, kualitas, baos)
