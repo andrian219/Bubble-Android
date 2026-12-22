@@ -599,7 +599,7 @@ fun EditorScreen(
                 val mutable = pages.toMutableList()
                 if (modeFormat == "manhwa") {
                     // Potongan tercentang dijahit logis per kelompok berurutan,
-                    // lalu dipotong lembar 3000px tumpang-tindih 500px.
+                    // lalu dipotong lembar 4000px tumpang-tindih 500px.
                     val semuaLembar = kelompokBerurutan(target).flatMap { buatLembar(it, ukuranHalaman()) }
                     val (lembarSelesai, jalur) = jalankanLembar(
                         semuaLembar,
